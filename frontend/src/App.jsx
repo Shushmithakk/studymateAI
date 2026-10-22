@@ -5,32 +5,33 @@ import ExplainView from './components/ExplainView';
 import SummarizeView from './components/SummarizeView';
 import QuizView from './components/QuizView';
 import FlashcardsView from './components/FlashcardsView';
+import ApiKeyModal from './components/ApiKeyModal';
 import { api } from './services/api';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('chat');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
   const [health, setHealth] = useState({
     status: 'checking',
     ai_mode: 'demo',
   });
   const [serverError, setServerError] = useState(null);
 
-  useEffect(() => {
-    // Check backend health on initial load
-    const checkServerHealth = async () => {
-      try {
-        const res = await api.getHealth();
-        setHealth(res);
-        setServerError(null);
-      } catch (err) {
-        setHealth({ status: 'offline', ai_mode: 'demo' });
-        setServerError(
-          'Backend is currently offline. Start the Flask server in backend/ folder to connect.'
-        );
-      }
-    };
+  const checkServerHealth = async () => {
+    try {
+      const res = await api.getHealth();
+      setHealth(res);
+      setServerError(null);
+    } catch (err) {
+      setHealth({ status: 'offline', ai_mode: 'demo' });
+      setServerError(
+        'Backend is currently offline. Start the Flask server in backend/ folder to connect.'
+      );
+    }
+  };
 
+  useEffect(() => {
     checkServerHealth();
     // Periodic check every 15 seconds
     const interval = setInterval(checkServerHealth, 15000);
@@ -69,6 +70,7 @@ export default function App() {
         health={health}
         mobileOpen={mobileOpen}
         setMobileOpen={setMobileOpen}
+        onOpenKeyModal={() => setIsKeyModalOpen(true)}
       />
 
       {/* Main Content Area */}
@@ -99,6 +101,21 @@ export default function App() {
                 💡 Offline Demo Mode
               </span>
             )}
+
+            <button
+              className="btn-secondary"
+              onClick={() => setIsKeyModalOpen(true)}
+              style={{
+                fontSize: '0.8rem',
+                padding: '0.35rem 0.75rem',
+                borderColor: health.ai_mode === 'live' ? '#86efac' : '#fde68a',
+                backgroundColor: health.ai_mode === 'live' ? '#f0fdf4' : '#fffbeb',
+                color: health.ai_mode === 'live' ? '#15803d' : '#b45309',
+                fontWeight: 600
+              }}
+            >
+              🔑 {health.ai_mode === 'live' ? 'Manage API Key' : 'Connect API Key'}
+            </button>
           </div>
         </header>
 
@@ -124,6 +141,14 @@ export default function App() {
           {activeTab === 'flashcards' && <FlashcardsView />}
         </div>
       </main>
+
+      {/* Gemini API Key Configuration Modal */}
+      <ApiKeyModal
+        isOpen={isKeyModalOpen}
+        onClose={() => setIsKeyModalOpen(false)}
+        onKeyActivated={checkServerHealth}
+        currentMode={health.ai_mode}
+      />
     </div>
   );
 }

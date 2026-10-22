@@ -105,3 +105,10 @@ def test_not_found_endpoint(client):
     """Test 404 for unknown endpoints."""
     response = client.get("/api/unknown_route")
     assert response.status_code == 404
+
+def test_config_api_key_empty(client):
+    """Test that config key endpoint rejects empty key."""
+    response = client.post("/api/config/key", json={"api_key": ""})
+    assert response.status_code == 400
+    data = response.get_json()
+    assert "error" in data

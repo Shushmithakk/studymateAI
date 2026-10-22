@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function Sidebar({ activeTab, setActiveTab, health, mobileOpen, setMobileOpen }) {
+export default function Sidebar({ activeTab, setActiveTab, health, mobileOpen, setMobileOpen, onOpenKeyModal }) {
   const navItems = [
     { id: 'chat', label: 'AI Chat Assistant', icon: '💬' },
     { id: 'explain', label: 'Explain Concept', icon: '💡' },
@@ -48,9 +48,14 @@ export default function Sidebar({ activeTab, setActiveTab, health, mobileOpen, s
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <span style={{ color: '#94a3b8', fontSize: '0.72rem' }}>AI Engine:</span>
-          <span className={`mode-badge ${health.ai_mode === 'live' ? 'live' : 'demo'}`}>
-            {health.ai_mode === 'live' ? '⚡ Gemini Live' : '💡 Demo Mode'}
-          </span>
+          <button
+            onClick={onOpenKeyModal}
+            className={`mode-badge ${health.ai_mode === 'live' ? 'live' : 'demo'}`}
+            style={{ border: 'none', cursor: 'pointer' }}
+            title="Click to configure Gemini API Key"
+          >
+            {health.ai_mode === 'live' ? '⚡ Gemini Live' : '💡 Demo (Click to connect)'}
+          </button>
         </div>
       </div>
     </aside>

@@ -19,6 +19,64 @@ def get_api_key():
     """Retrieve API key from environment variable."""
     return os.getenv("GEMINI_API_KEY", "").strip()
 
+def verify_and_save_api_key(new_key):
+    """
+    Validates a newly provided Gemini API key by making a test request.
+    If valid, persists it to backend/.env and updates os.environ.
+    Returns (success: bool, message: str)
+    """
+    cleaned_key = new_key.strip()
+    if not cleaned_key:
+        return False, "API key cannot be empty."
+
+    model = get_model()
+    test_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={cleaned_key}"
+    headers = {"Content-Type": "application/json"}
+    payload = {
+        "contents": [{"parts": [{"text": "Ping test"}]}],
+        "generationConfig": {"maxOutputTokens": 10}
+    }
+
+    try:
+        res = requests.post(test_url, headers=headers, json=payload, timeout=12)
+        if res.status_code == 200:
+            # Key is valid! Update os.environ
+            os.environ["GEMINI_API_KEY"] = cleaned_key
+            # Persist to .env file
+            env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".env"))
+            env_lines = []
+            key_written = False
+            if os.path.exists(env_path):
+                with open(env_path, "r", encoding="utf-8") as f:
+                    for line in f:
+                        if line.startswith("GEMINI_API_KEY="):
+                            env_lines.append(f"GEMINI_API_KEY={cleaned_key}\n")
+                            key_written = True
+                        else:
+                            env_lines.append(line)
+            if not key_written:
+                env_lines.append(f"GEMINI_API_KEY={cleaned_key}\n")
+
+            with open(env_path, "w", encoding="utf-8") as f:
+                f.writelines(env_lines)
+
+            return True, "Gemini API Key verified and saved successfully! Real-time AI is now active."
+        elif res.status_code == 400:
+            return False, "Invalid API Key format or parameter. Please copy the complete key from Google AI Studio."
+        elif res.status_code == 403:
+            return False, "Google Gemini API rejected this key (403 Forbidden). Please check if Gemini API is enabled in your Google AI Studio account."
+        elif res.status_code == 429:
+            return False, "Gemini API rate limit reached. Your key may have hit quota limits."
+        else:
+            return False, f"Gemini API returned HTTP {res.status_code}: {res.text}"
+    except requests.exceptions.Timeout:
+        return False, "Verification timed out. Check your internet connection."
+    except requests.exceptions.ConnectionError:
+        return False, "Could not connect to Google API servers. Check your network or firewall."
+    except Exception as e:
+        return False, f"Error verifying key: {str(e)}"
+
+
 def get_model():
     """Retrieve model name from environment variable, default to gemini-1.5-flash."""
     return os.getenv("GEMINI_MODEL", "gemini-1.5-flash").strip()

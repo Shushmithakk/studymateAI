@@ -58,6 +58,16 @@ export const api = {
   },
 
   /**
+   * Validate and set Gemini API key dynamically
+   */
+  async configureApiKey(apiKey) {
+    return request('/config/key', {
+      method: 'POST',
+      body: JSON.stringify({ api_key: apiKey }),
+    });
+  },
+
+  /**
    * Send a chat message with recent conversation history
    */
   async sendChatMessage(message, history = []) {

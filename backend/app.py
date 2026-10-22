@@ -12,7 +12,8 @@ from services.ai_service import (
     generate_quiz,
     generate_flashcards,
     chat_response,
-    get_api_key
+    get_api_key,
+    verify_and_save_api_key
 )
 
 app = Flask(__name__)
@@ -33,6 +34,30 @@ def health_check():
         "ai_mode": "live" if has_key else "demo",
         "message": "AI Live mode active" if has_key else "Running in offline demo mode (no API key configured)"
     }), 200
+
+# ==========================================
+# CONFIG API KEY ENDPOINT
+# ==========================================
+@app.route("/api/config/key", methods=["POST"])
+def config_api_key():
+    """
+    Validates and saves a Gemini API key dynamically without manual file editing.
+    Expected JSON: { "api_key": str }
+    """
+    data = request.get_json(silent=True) or {}
+    key = data.get("api_key", "").strip()
+    if not key:
+        return jsonify({"error": "API key cannot be empty."}), 400
+
+    success, msg = verify_and_save_api_key(key)
+    if success:
+        return jsonify({
+            "success": True,
+            "message": msg,
+            "ai_mode": "live"
+        }), 200
+    else:
+        return jsonify({"error": msg}), 400
 
 # ==========================================
 # INTERACTIVE CHAT ENDPOINT
