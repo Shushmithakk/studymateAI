@@ -29,57 +29,74 @@ def verify_and_save_api_key(new_key):
     if not cleaned_key:
         return False, "API key cannot be empty."
 
-    model = get_model()
-    test_url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={cleaned_key}"
+    models_to_test = [get_model(), "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+    seen = set()
+    models_to_test = [m for m in models_to_test if not (m in seen or seen.add(m))]
+
     headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [{"parts": [{"text": "Ping test"}]}],
         "generationConfig": {"maxOutputTokens": 10}
     }
 
-    try:
-        res = requests.post(test_url, headers=headers, json=payload, timeout=12)
-        if res.status_code == 200:
-            # Key is valid! Update os.environ
-            os.environ["GEMINI_API_KEY"] = cleaned_key
-            # Persist to .env file
-            env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".env"))
-            env_lines = []
-            key_written = False
-            if os.path.exists(env_path):
-                with open(env_path, "r", encoding="utf-8") as f:
-                    for line in f:
-                        if line.startswith("GEMINI_API_KEY="):
-                            env_lines.append(f"GEMINI_API_KEY={cleaned_key}\n")
-                            key_written = True
-                        else:
-                            env_lines.append(line)
-            if not key_written:
-                env_lines.append(f"GEMINI_API_KEY={cleaned_key}\n")
+    last_error = ""
+    for test_model in models_to_test:
+        test_url = f"https://generativelanguage.googleapis.com/v1beta/models/{test_model}:generateContent?key={cleaned_key}"
+        try:
+            res = requests.post(test_url, headers=headers, json=payload, timeout=12)
+            if res.status_code == 200:
+                # Key is valid! Update os.environ
+                os.environ["GEMINI_API_KEY"] = cleaned_key
+                os.environ["GEMINI_MODEL"] = test_model
+                # Persist to .env file
+                env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".env"))
+                env_lines = []
+                key_written = False
+                model_written = False
+                if os.path.exists(env_path):
+                    with open(env_path, "r", encoding="utf-8") as f:
+                        for line in f:
+                            if line.startswith("GEMINI_API_KEY="):
+                                env_lines.append(f"GEMINI_API_KEY={cleaned_key}\n")
+                                key_written = True
+                            elif line.startswith("GEMINI_MODEL="):
+                                env_lines.append(f"GEMINI_MODEL={test_model}\n")
+                                model_written = True
+                            else:
+                                env_lines.append(line)
+                if not key_written:
+                    env_lines.append(f"GEMINI_API_KEY={cleaned_key}\n")
+                if not model_written:
+                    env_lines.append(f"GEMINI_MODEL={test_model}\n")
 
-            with open(env_path, "w", encoding="utf-8") as f:
-                f.writelines(env_lines)
+                with open(env_path, "w", encoding="utf-8") as f:
+                    f.writelines(env_lines)
 
-            return True, "Gemini API Key verified and saved successfully! Real-time AI is now active."
-        elif res.status_code == 400:
-            return False, "Invalid API Key format or parameter. Please copy the complete key from Google AI Studio."
-        elif res.status_code == 403:
-            return False, "Google Gemini API rejected this key (403 Forbidden). Please check if Gemini API is enabled in your Google AI Studio account."
-        elif res.status_code == 429:
-            return False, "Gemini API rate limit reached. Your key may have hit quota limits."
-        else:
-            return False, f"Gemini API returned HTTP {res.status_code}: {res.text}"
-    except requests.exceptions.Timeout:
-        return False, "Verification timed out. Check your internet connection."
-    except requests.exceptions.ConnectionError:
-        return False, "Could not connect to Google API servers. Check your network or firewall."
-    except Exception as e:
-        return False, f"Error verifying key: {str(e)}"
+                return True, f"Gemini API Key verified and saved successfully! Connected to {test_model}."
+            elif res.status_code == 404:
+                last_error = f"Model {test_model} not supported for this key."
+                continue
+            elif res.status_code == 400:
+                return False, "Invalid API Key format. Please copy the complete key from Google AI Studio."
+            elif res.status_code == 403:
+                return False, "Google Gemini API rejected this key (403 Forbidden). Please check if Gemini API is enabled in your Google AI Studio account."
+            elif res.status_code == 429:
+                return False, "Gemini API rate limit reached. Your key may have hit quota limits."
+            else:
+                last_error = f"Gemini API returned HTTP {res.status_code}: {res.text}"
+        except requests.exceptions.Timeout:
+            return False, "Verification timed out. Check your internet connection."
+        except requests.exceptions.ConnectionError:
+            return False, "Could not connect to Google API servers. Check your network or firewall."
+        except Exception as e:
+            return False, f"Error verifying key: {str(e)}"
+
+    return False, last_error or "Could not verify API key with Google servers."
 
 
 def get_model():
-    """Retrieve model name from environment variable, default to gemini-1.5-flash."""
-    return os.getenv("GEMINI_MODEL", "gemini-1.5-flash").strip()
+    """Retrieve model name from environment variable, default to gemini-3.5-flash."""
+    return os.getenv("GEMINI_MODEL", "gemini-3.5-flash").strip()
 
 def clean_json_text(raw_text):
     """
@@ -96,16 +113,19 @@ def clean_json_text(raw_text):
 def call_gemini_api(prompt, system_prompt=SYSTEM_INSTRUCTION, json_mode=False):
     """
     Direct REST call to Google Gemini generateContent API.
+    Supports automatic model fallback between gemini-3.5-flash and gemini-3.5-flash-lite.
     Returns (success: bool, result_or_error: dict|str, is_demo: bool)
     """
     api_key = get_api_key()
     if not api_key or api_key == "your_gemini_api_key_here":
         return False, "NO_API_KEY", True
 
-    model = get_model()
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    headers = {"Content-Type": "application/json"}
+    candidate_models = [get_model(), "gemini-3.5-flash", "gemini-3.5-flash-lite"]
+    # Remove duplicates while preserving order
+    seen = set()
+    models_to_try = [m for m in candidate_models if not (m in seen or seen.add(m))]
 
+    headers = {"Content-Type": "application/json"}
     payload = {
         "contents": [
             {
@@ -128,30 +148,39 @@ def call_gemini_api(prompt, system_prompt=SYSTEM_INSTRUCTION, json_mode=False):
     if json_mode:
         payload["generationConfig"]["responseMimeType"] = "application/json"
 
-    try:
-        response = requests.post(url, headers=headers, json=payload, timeout=25)
-        if response.status_code == 200:
-            data = response.json()
-            candidates = data.get("candidates", [])
-            if candidates and "content" in candidates[0] and "parts" in candidates[0]["content"]:
-                reply_text = candidates[0]["content"]["parts"][0].get("text", "")
-                return True, reply_text, False
-            return False, "Empty or unexpected response structure from Gemini API.", False
-        elif response.status_code == 429:
-            return False, "Gemini API rate limit exceeded. Please wait a moment or check your quota.", False
-        elif response.status_code == 400:
-            error_msg = response.json().get("error", {}).get("message", "Invalid request parameter.")
-            return False, f"Gemini API Bad Request (400): {error_msg}", False
-        elif response.status_code == 403:
-            return False, "Gemini API Key is invalid or unauthorized. Please verify your GEMINI_API_KEY in backend/.env.", False
-        else:
-            return False, f"Gemini API returned HTTP status {response.status_code}: {response.text}", False
-    except requests.exceptions.Timeout:
-        return False, "The request to Gemini API timed out after 25 seconds. Please try again.", False
-    except requests.exceptions.ConnectionError:
-        return False, "Failed to connect to the Gemini API. Please check your internet connection.", False
-    except Exception as e:
-        return False, f"Unexpected error while calling Gemini API: {str(e)}", False
+    last_error = ""
+    for model in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        try:
+            response = requests.post(url, headers=headers, json=payload, timeout=25)
+            if response.status_code == 200:
+                data = response.json()
+                candidates = data.get("candidates", [])
+                if candidates and "content" in candidates[0] and "parts" in candidates[0]["content"]:
+                    reply_text = candidates[0]["content"]["parts"][0].get("text", "")
+                    return True, reply_text, False
+                return False, "Empty or unexpected response structure from Gemini API.", False
+            elif response.status_code == 404:
+                # Model not found, try next candidate model
+                last_error = f"Model {model} not found."
+                continue
+            elif response.status_code == 429:
+                return False, "Gemini API rate limit exceeded. Please wait a moment or check your quota.", False
+            elif response.status_code == 400:
+                error_msg = response.json().get("error", {}).get("message", "Invalid request parameter.")
+                return False, f"Gemini API Bad Request (400): {error_msg}", False
+            elif response.status_code == 403:
+                return False, "Gemini API Key is invalid or unauthorized. Please verify your GEMINI_API_KEY in backend/.env.", False
+            else:
+                last_error = f"Gemini API returned HTTP status {response.status_code}: {response.text}"
+        except requests.exceptions.Timeout:
+            return False, "The request to Gemini API timed out after 25 seconds. Please try again.", False
+        except requests.exceptions.ConnectionError:
+            return False, "Failed to connect to the Gemini API. Please check your internet connection.", False
+        except Exception as e:
+            return False, f"Unexpected error while calling Gemini API: {str(e)}", False
+
+    return False, last_error or "Failed to generate response from Gemini API.", False
 
 # ==========================================
 # RULE-BASED EDUCATIONAL DEMO / FALLBACK
