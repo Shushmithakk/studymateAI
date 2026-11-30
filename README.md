@@ -199,3 +199,4 @@ All college submission files are ready in the `docs/` folder:
 
 ## 🛡️ License & Academic Integrity
 Developed as a Computer Science & Engineering assignment. Free for educational study and non-commercial research.
+"# studymate" 
