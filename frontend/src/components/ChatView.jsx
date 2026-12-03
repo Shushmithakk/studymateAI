@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { api } from '../services/api';
 import MarkdownText from './MarkdownText';
 import SuggestedPrompts from './SuggestedPrompts';
+import TimingBadge from './TimingBadge';
 
 export default function ChatView({ health }) {
   const [messages, setMessages] = useState([
@@ -30,38 +31,41 @@ export default function ChatView({ health }) {
     if (!textToSend.trim() || loading) return;
 
     const userMessage = { sender: 'user', text: textToSend.trim() };
-    const newHistory = [...messages, userMessage];
+    // Context sent to the backend: earlier messages only (not the greeting, not the new message)
+    const contextHistory = messages.slice(1).slice(-10);
 
-    setMessages(newHistory);
+    setMessages((prev) => [...prev, userMessage, { sender: 'assistant', text: '', streaming: true }]);
     setInput('');
     setLoading(true);
     setError(null);
 
-    try {
-      // Pass previous context (excluding welcome message if desired)
-      const contextHistory = newHistory.slice(-6);
-      const res = await api.sendChatMessage(userMessage.text, contextHistory);
+    const updateLast = (patch) =>
+      setMessages((prev) => {
+        const copy = [...prev];
+        copy[copy.length - 1] = { ...copy[copy.length - 1], ...patch };
+        return copy;
+      });
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: 'assistant',
-          text: res.reply,
-          is_demo: res.is_demo,
-          demo_disclaimer: res.demo_disclaimer,
-          api_error: res.api_error,
-        },
-      ]);
+    let acc = '';
+    try {
+      // Streamed: the first words appear as soon as the model starts answering
+      const meta = await api.streamChat(userMessage.text, contextHistory, (chunk) => {
+        acc += chunk;
+        updateLast({ text: acc });
+      });
+      updateLast({
+        streaming: false,
+        is_demo: meta.is_demo,
+        first_token_ms: meta.first_token_ms,
+        total_ms: meta.total_ms,
+      });
     } catch (err) {
       setError(err.message || 'An error occurred while generating a response.');
-      setMessages((prev) => [
-        ...prev,
-        {
-          sender: 'assistant',
-          text: `⚠️ **Error:** ${err.message || 'Could not connect to the assistant.'}`,
-          isError: true,
-        },
-      ]);
+      updateLast({
+        streaming: false,
+        isError: true,
+        text: `${acc ? acc + '\n\n' : ''}⚠️ **Error:** ${err.message || 'Could not connect to the assistant.'}`,
+      });
     } finally {
       setLoading(false);
     }
@@ -121,7 +125,7 @@ export default function ChatView({ health }) {
           </div>
         )}
 
-        {messages.map((msg, index) => (
+        {messages.map((msg, index) => (msg.streaming && !msg.text) ? null : (
           <div key={index} className={`chat-bubble-row ${msg.sender}`}>
             <div className={`avatar ${msg.sender === 'user' ? 'user-av' : 'assistant-av'}`}>
               {msg.sender === 'user' ? '👤' : '🎓'}
@@ -130,6 +134,13 @@ export default function ChatView({ health }) {
               <div className="bubble">
                 <MarkdownText content={msg.text} />
               </div>
+
+              {msg.total_ms !== undefined && (
+                <div style={{ marginTop: '0.3rem' }}>
+                  <TimingBadge ms={msg.first_token_ms} label="First words" />{' '}
+                  <TimingBadge ms={msg.total_ms} label="Complete" />
+                </div>
+              )}
 
               {msg.is_demo && (
                 <div style={{ fontSize: '0.75rem', color: '#d97706', marginTop: '0.3rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
@@ -140,7 +151,7 @@ export default function ChatView({ health }) {
           </div>
         ))}
 
-        {loading && (
+        {loading && !messages[messages.length - 1]?.text && (
           <div className="chat-bubble-row assistant">
             <div className="avatar assistant-av">🎓</div>
             <div className="bubble">

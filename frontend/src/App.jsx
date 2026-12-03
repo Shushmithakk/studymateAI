@@ -5,6 +5,10 @@ import ExplainView from './components/ExplainView';
 import SummarizeView from './components/SummarizeView';
 import QuizView from './components/QuizView';
 import FlashcardsView from './components/FlashcardsView';
+import AptitudeView from './components/AptitudeView';
+import CodingView from './components/CodingView';
+import InterviewView from './components/InterviewView';
+import ProjectResumeView from './components/ProjectResumeView';
 import ApiKeyModal from './components/ApiKeyModal';
 import { api } from './services/api';
 
@@ -58,6 +62,22 @@ export default function App() {
     flashcards: {
       title: 'Interactive Study Flashcards',
       subtitle: 'Active recall flashcards for fast exam and interview preparation',
+    },
+    aptitude: {
+      title: 'Aptitude Practice',
+      subtitle: 'Quantitative, logical and verbal questions with computed, always-correct answers',
+    },
+    coding: {
+      title: 'Coding Practice',
+      subtitle: 'Solve placement-style problems; your code is run against real test cases',
+    },
+    interview: {
+      title: 'Mock Interview',
+      subtitle: 'Practise technical and HR answers and get scored feedback',
+    },
+    project: {
+      title: 'Project & Resume Helper',
+      subtitle: 'Prepare for questions about your projects and sharpen your resume bullets',
     },
   };
 
@@ -139,6 +159,10 @@ export default function App() {
           {activeTab === 'summarize' && <SummarizeView />}
           {activeTab === 'quiz' && <QuizView />}
           {activeTab === 'flashcards' && <FlashcardsView />}
+          {activeTab === 'aptitude' && <AptitudeView />}
+          {activeTab === 'coding' && <CodingView />}
+          {activeTab === 'interview' && <InterviewView />}
+          {activeTab === 'project' && <ProjectResumeView />}
         </div>
       </main>
 

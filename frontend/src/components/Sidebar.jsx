@@ -2,11 +2,17 @@ import React from 'react';
 
 export default function Sidebar({ activeTab, setActiveTab, health, mobileOpen, setMobileOpen, onOpenKeyModal }) {
   const navItems = [
+    { section: 'Study' },
     { id: 'chat', label: 'AI Chat Assistant', icon: '💬' },
     { id: 'explain', label: 'Explain Concept', icon: '💡' },
     { id: 'summarize', label: 'Summarize Notes', icon: '📋' },
     { id: 'quiz', label: 'Practice Quiz', icon: '📝' },
     { id: 'flashcards', label: 'Study Flashcards', icon: '🗂️' },
+    { section: 'Placement Prep' },
+    { id: 'aptitude', label: 'Aptitude Practice', icon: '🧮' },
+    { id: 'coding', label: 'Coding Practice', icon: '👨‍💻' },
+    { id: 'interview', label: 'Mock Interview', icon: '🎤' },
+    { id: 'project', label: 'Project & Resume', icon: '📁' },
   ];
 
   const handleSelectTab = (tabId) => {
@@ -27,7 +33,9 @@ export default function Sidebar({ activeTab, setActiveTab, health, mobileOpen, s
       </div>
 
       <nav className="nav-links">
-        {navItems.map((item) => (
+        {navItems.map((item) => item.section ? (
+          <div key={item.section} className="nav-section-label">{item.section}</div>
+        ) : (
           <button
             key={item.id}
             className={`nav-item-btn ${activeTab === item.id ? 'active' : ''}`}
